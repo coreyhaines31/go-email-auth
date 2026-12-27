@@ -1,0 +1,4 @@
+/go-email-auth
+*.exe
+*.test
+*.out
