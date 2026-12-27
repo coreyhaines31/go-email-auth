@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Go ${{ matrix.go }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The minimum in go.mod, then each newer release.
+        go: ["1.24", "1.25", "1.26", "1.27"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+
+      - name: Test
+        run: go test -race ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Build
+        run: go build ./...
+
+      - name: Smoke test the binary (no internet needed)
+        run: |
+          go build -o go-email-auth ./cmd/go-email-auth
+          ./go-email-auth --help
+          # Nothing listens on 127.0.0.1:9, so every lookup fails and the exit status is 2.
+          set +e
+          ./go-email-auth example.com --resolver 127.0.0.1:9 --timeout-ms 200 --json
+          status=$?
+          set -e
+          test "$status" -eq 2
